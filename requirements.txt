@@ -1,0 +1,18 @@
+# Core machine learning & computer vision
+torch
+torchvision
+open-clip-torch
+transformers
+numpy
+pandas
+pillow
+tqdm
+
+# UI & Visualization
+streamlit
+fiftyone
+
+# Utilities
+pydantic
+requests
+deep-translator
