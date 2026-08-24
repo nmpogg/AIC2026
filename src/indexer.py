@@ -78,12 +78,48 @@ class VideoDatasetIndexer:
             resolved[key] = found
         return resolved
 
-    def build_index(self, force_rebuild: bool = False) -> bool:
+    def _discover_video_dirs(self, root: Optional[Path]) -> Dict[str, Path]:
+        """
+        Tìm thư mục của từng video (tên bắt đầu bằng 'L', ví dụ L21_V001) CHỈ ở cấp thư mục,
+        KHÔNG duyệt đệ quy vào từng file ảnh -> tránh bão stat() trên Google Drive.
+        Hỗ trợ cả 2 layout:
+          - root/L21_V001/                          (objects)
+          - root/Keyframes_L21/keyframes/L21_V001/  (keyframes)
+        """
+        mapping: Dict[str, Path] = {}
+        if not root or not root.exists():
+            return mapping
+        try:
+            # Layout phẳng: root/L21_V001
+            for d in root.glob("L*"):
+                if d.is_dir():
+                    mapping.setdefault(d.name, d)
+            # Layout đóng gói: root/<pack>/(keyframes/)?L21_V001
+            for pack in root.glob("*"):
+                if not pack.is_dir():
+                    continue
+                for d in pack.glob("L*"):
+                    if d.is_dir():
+                        mapping.setdefault(d.name, d)
+                kf_sub = pack / "keyframes"
+                if kf_sub.exists() and kf_sub.is_dir():
+                    for d in kf_sub.glob("L*"):
+                        if d.is_dir():
+                            mapping.setdefault(d.name, d)
+        except Exception as e:
+            logger.warning(f"Lỗi khi dò thư mục video trong {root}: {e}")
+        return mapping
+
+    def build_index(self, force_rebuild: bool = False, load_objects: bool = False) -> bool:
         """
         Quét dữ liệu và xây dựng ma trận đặc trưng index.
         Hỗ trợ cả 2 chiến lược:
         - Chiến lược 1: Đọc từ map-keyframes/*.csv (dataframe) + clip-features/*.npy
         - Chiến lược 2: Quét từ thư mục ảnh keyframes/*.jpg + clip-features/*.npy
+
+        Tối ưu tốc độ (đặc biệt trên Google Drive/Colab): liệt kê file ảnh/object 1 lần cho
+        mỗi video thay vì stat() từng frame; mặc định KHÔNG nạp objects (load_objects=False)
+        vì mỗi frame là 1 file JSON riêng -> rất chậm trên Drive. Bật load_objects=True nếu cần.
         """
         if not force_rebuild and self.load_from_cache():
             return True
@@ -105,18 +141,9 @@ class VideoDatasetIndexer:
         video_to_indices = {}
         global_idx = 0
 
-        # Tạo bảng tra cứu thư mục video keyframes và objects (quét cả thư mục con lồng nhau)
-        kf_video_folders = {}
-        if kf_dir and kf_dir.exists():
-            for item in kf_dir.rglob("*"):
-                if item.is_dir() and item.name.startswith("L"):
-                    kf_video_folders[item.name] = item
-
-        obj_video_folders = {}
-        if obj_dir and obj_dir.exists():
-            for item in obj_dir.rglob("*"):
-                if item.is_dir() and item.name.startswith("L"):
-                    obj_video_folders[item.name] = item
+        # Tạo bảng tra cứu thư mục video keyframes và objects (CHỈ cấp thư mục, không rglob toàn bộ ảnh)
+        kf_video_folders = self._discover_video_dirs(kf_dir)
+        obj_video_folders = self._discover_video_dirs(obj_dir) if load_objects else {}
 
         # === CHIẾN LƯỢC 1: LẬP CHỈ MỤC TỪ DATAFRAME CSV (MAP-KEYFRAMES) ===
         if map_kf_dir and map_kf_dir.exists():
@@ -159,7 +186,27 @@ class VideoDatasetIndexer:
                     num_rows = len(df)
                     target_kf_dir = kf_video_folders.get(video_id, (kf_dir / video_id) if kf_dir else None)
                     target_obj_dir = obj_video_folders.get(video_id, (obj_dir / video_id) if obj_dir else None)
-                    
+
+                    # Liệt kê ảnh & object 1 LẦN cho cả video (thay vì stat() từng frame trên Drive)
+                    vid_img_files: List[str] = []
+                    if target_kf_dir and target_kf_dir.exists():
+                        try:
+                            vid_img_files = [
+                                str(p) for p in sorted(
+                                    (x for x in target_kf_dir.iterdir()
+                                     if x.suffix.lower() in (".jpg", ".jpeg", ".png")),
+                                    key=lambda p: p.name)
+                            ]
+                        except Exception:
+                            vid_img_files = []
+
+                    vid_obj_files: List[str] = []
+                    if load_objects and target_obj_dir and target_obj_dir.exists():
+                        try:
+                            vid_obj_files = [str(p) for p in sorted(target_obj_dir.glob("*.json"), key=lambda p: p.name)]
+                        except Exception:
+                            vid_obj_files = []
+
                     for row_idx, row in df.iterrows():
                         # Lấy frame_idx từ CSV
                         frame_idx = int(row.get("frame_idx", row_idx))
@@ -179,33 +226,20 @@ class VideoDatasetIndexer:
                             feat = feat / norm
                         features_list.append(feat)
 
-                        # Kiểm tra file ảnh nếu có
+                        # Lấy đường dẫn ảnh theo THỨ TỰ keyframe (ảnh đã sort = cùng thứ tự với CSV/npy)
                         img_path = ""
-                        if target_kf_dir and target_kf_dir.exists():
-                            for cand_name in [
-                                f"{n_val:03d}.jpg", f"{n_val:04d}.jpg", f"{n_val:05d}.jpg", f"{n_val}.jpg",
-                                f"{frame_idx:04d}.jpg", f"{frame_idx:03d}.jpg", f"{frame_idx}.jpg",
-                                f"{row_idx:04d}.jpg", f"{row_idx:03d}.jpg",
-                                f"{n_val:03d}.png", f"{n_val:04d}.png", f"{frame_idx:04d}.png"
-                            ]:
-                                p = target_kf_dir / cand_name
-                                if p.exists():
-                                    img_path = str(p.resolve())
-                                    break
+                        if vid_img_files and row_idx < len(vid_img_files):
+                            img_path = vid_img_files[row_idx]
 
-                        # Đọc objects nếu có
+                        # Đọc objects (mặc định bỏ qua để tăng tốc; bật bằng load_objects=True)
                         obj_data = []
-                        if target_obj_dir and target_obj_dir.exists():
-                            for cand_stem in [f"{n_val:04d}", f"{n_val:03d}", f"{n_val}", f"{frame_idx:04d}", f"{frame_idx:03d}", f"{frame_idx}"]:
-                                obj_file = target_obj_dir / f"{cand_stem}.json"
-                                if obj_file.exists():
-                                    try:
-                                        with open(obj_file, 'r', encoding='utf-8') as f:
-                                            det_info = json.load(f)
-                                            obj_data = det_info.get("detection_class_entities", [])
-                                        break
-                                    except Exception:
-                                        pass
+                        if load_objects and vid_obj_files and row_idx < len(vid_obj_files):
+                            try:
+                                with open(vid_obj_files[row_idx], 'r', encoding='utf-8') as f:
+                                    det_info = json.load(f)
+                                    obj_data = det_info.get("detection_class_entities", [])
+                            except Exception:
+                                pass
 
                         sample_meta = {
                             "pts_time": pts_time,
