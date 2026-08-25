@@ -2,7 +2,7 @@ from pathlib import Path
 from typing import Any, Iterator, Tuple
 
 import cv2
-from tqdm import tqdm
+from tqdm.auto import tqdm
 
 from .models import VideoInfo
 
@@ -54,7 +54,12 @@ def iter_sampled_frames(path: Path, every_seconds: float, show_progress: bool = 
         frame_idx = 0
         next_sample_idx = 0
 
-        progress = tqdm(total=total_frames if total_frames > 0 else None, desc=f"Đọc {path.stem}", unit="frame", leave=True, disable=not show_progress)
+        progress = tqdm(
+            total=total_frames if total_frames > 0 else None,
+            desc=f"Đọc {path.stem}", unit="frame",
+            leave=False, dynamic_ncols=True, position=1,
+            disable=not show_progress,
+        )
         try:
             while True:
                 ok, frame = capture.read()

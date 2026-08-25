@@ -5,7 +5,7 @@ import numpy as np
 import torch
 import open_clip
 from PIL import Image
-from tqdm import tqdm
+from tqdm.auto import tqdm
 
 
 class VisionFeatureExtractor:
@@ -30,8 +30,11 @@ class VisionFeatureExtractor:
             raise FileNotFoundError(f"Không tìm thấy JPG trong {image_dir}")
         vectors: List[np.ndarray] = []
         with torch.inference_mode():
-            for start in tqdm(range(0, len(image_paths), self.batch_size),
-                               desc=f"CLIP {image_dir.name}", unit="batch"):
+            for start in tqdm(
+                range(0, len(image_paths), self.batch_size),
+                desc=f"CLIP {image_dir.name}", unit="batch",
+                leave=False, dynamic_ncols=True, position=1,
+            ):
                 batch_paths = image_paths[start:start + self.batch_size]
                 # Đóng file ảnh ngay sau khi preprocess để tránh cạn handle khi xử lý nhiều frame.
                 processed = []

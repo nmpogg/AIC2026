@@ -1,7 +1,7 @@
 from pathlib import Path
 from typing import Iterable, List
 
-from tqdm import tqdm
+from tqdm.auto import tqdm
 
 from .config import ExtractionConfig
 from .keyframes import extract_keyframes
@@ -24,7 +24,9 @@ class ExtractionPipeline:
         selected = list(videos) if videos is not None else self.discover_videos()
         if not selected:
             raise FileNotFoundError(f"Không tìm thấy video MP4 trong {self.config.videos_dir}")
-        for video_path in tqdm(selected, desc="Trích xuất video"):
+        for video_path in tqdm(
+            selected, desc="Trích xuất video", dynamic_ncols=True, position=0
+        ):
             extract_metadata(video_path, self.config.metadata_dir, self.config.overwrite)
             extract_keyframes(
                 video_path, self.config.keyframes_dir, self.config.mapping_dir,
