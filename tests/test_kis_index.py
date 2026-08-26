@@ -2,7 +2,7 @@ import csv
 
 import numpy as np
 
-from src.retrieval.kis_index import KisFeatureIndex
+from src.retrieval.common.feature_index import FeatureIndex
 
 
 def _write_mapping(path, frame_indices):
@@ -23,7 +23,7 @@ def test_kis_index_returns_real_frame_indices(tmp_path):
     _write_mapping(mappings_dir / "V001.csv", [90, 180])
     _write_mapping(mappings_dir / "V002.csv", [300])
 
-    index = KisFeatureIndex(features_dir, mappings_dir, chunk_size=1)
+    index = FeatureIndex(features_dir, mappings_dir, chunk_size=1)
     results = index.search(np.asarray([1, 0], dtype=np.float32), top_k=2)
 
     assert [(item.video_id, item.frame_id) for item in results] == [("V001", 90), ("V002", 300)]

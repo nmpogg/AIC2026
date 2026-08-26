@@ -3,8 +3,8 @@ from typing import List, Optional
 
 from src.dataset import KisResult
 
-from .kis_index import KisFeatureIndex
-from .text_encoder import TextEncoder
+from ..common.feature_index import FeatureIndex
+from ..common.text_encoder import TextEncoder
 
 
 class KisPipeline:
@@ -15,10 +15,11 @@ class KisPipeline:
                  model_name: str = "ViT-B-32", pretrained: str = "openai",
                  device: Optional[str] = None, chunk_size: int = 8192):
         self.encoder = TextEncoder(model_name, pretrained, device)
-        self.index = KisFeatureIndex(
+        self.index = FeatureIndex(
             features_dir, mappings_dir, keyframes_dir, chunk_size
         )
 
     def search(self, query: str, top_k: int = 100) -> List[KisResult]:
         """Mã hóa truy vấn và trả danh sách kết quả đã xếp hạng."""
-        return self.index.search(self.encoder.encode(query), top_k)
+        hits = self.index.search(self.encoder.encode(query), top_k)
+        return [KisResult(hit.video_id, hit.frame_id, hit.score, hit.filepath) for hit in hits]

@@ -7,9 +7,6 @@ from typing import List, Optional
 import numpy as np
 from tqdm.auto import tqdm
 
-from src.dataset import KisResult
-
-
 @dataclass(frozen=True)
 class VideoFeatureEntry:
     """Feature và mapping tương ứng của một video."""
@@ -17,6 +14,17 @@ class VideoFeatureEntry:
     video_id: str
     feature_path: Path
     frame_indices: np.ndarray
+
+
+@dataclass(frozen=True)
+class FeatureHit:
+    """Một keyframe được trả về bởi bộ tìm kiếm, không phụ thuộc task."""
+
+    video_id: str
+    row_index: int
+    frame_id: int
+    score: float
+    filepath: Optional[str] = None
 
 
 def _read_frame_indices(mapping_path: Path) -> np.ndarray:
@@ -28,8 +36,8 @@ def _read_frame_indices(mapping_path: Path) -> np.ndarray:
     return np.asarray([int(row["frame_idx"]) for row in rows], dtype=np.int64)
 
 
-class KisFeatureIndex:
-    """Tìm kiếm cosine trên feature NPY mà không nạp toàn bộ dataset vào RAM."""
+class FeatureIndex:
+    """Index vector dùng chung cho KIS, VQA và TRAKE."""
 
     def __init__(self, features_dir: Path, mappings_dir: Path,
                  keyframes_dir: Optional[Path] = None, chunk_size: int = 8192):
@@ -42,7 +50,7 @@ class KisFeatureIndex:
         self.entries = self._build_catalog()
 
     def _build_catalog(self) -> List[VideoFeatureEntry]:
-        """Ghép mỗi file feature với đúng mapping CSV cùng video_id."""
+        """Ghép mỗi file feature với mapping CSV cùng video_id."""
         entries = []
         for feature_path in sorted(self.features_dir.glob("*.npy")):
             video_id = feature_path.stem
@@ -63,53 +71,44 @@ class KisFeatureIndex:
             raise FileNotFoundError(f"Không tìm thấy file NPY trong {self.features_dir}")
         return entries
 
-    def _keyframe_path(self, video_id: str, row_index: int) -> Optional[str]:
+    def keyframe_path(self, video_id: str, row_index: int) -> Optional[str]:
         """Tạo đường dẫn keyframe nếu thư mục ảnh được cung cấp."""
         if self.keyframes_dir is None:
             return None
         path = self.keyframes_dir / video_id / f"{row_index + 1:06d}.jpg"
         return str(path) if path.exists() else None
 
-    def search(self, query_vector: np.ndarray, top_k: int = 100) -> List[KisResult]:
-        """Tìm Top-K toàn cục bằng tích vô hướng của các vector đã L2-normalize."""
+    def get_entry(self, video_id: str) -> VideoFeatureEntry:
+        """Lấy thông tin feature của một video."""
+        for entry in self.entries:
+            if entry.video_id == video_id:
+                return entry
+        raise KeyError(f"Không tìm thấy video trong feature index: {video_id}")
+
+    def search(self, query_vector: np.ndarray, top_k: int = 100) -> List[FeatureHit]:
+        """Tìm Top-K toàn cục bằng cosine similarity."""
         if top_k < 1:
             raise ValueError("top_k phải lớn hơn hoặc bằng 1")
         query = np.asarray(query_vector, dtype=np.float32).reshape(-1)
-        query_norm = float(np.linalg.norm(query))
-        if query_norm == 0:
-            raise ValueError("Vector truy vấn có norm bằng 0")
-        query /= query_norm
-
-        # Heap chỉ giữ Top-K hiện tại, nên bộ nhớ không tăng theo số keyframe.
+        query /= max(float(np.linalg.norm(query)), 1e-12)
         heap = []
-        for entry in tqdm(self.entries, desc="Tìm kiếm KIS", unit="video", dynamic_ncols=True):
+        for entry in tqdm(self.entries, desc="Tìm kiếm", unit="video", dynamic_ncols=True):
             features = np.load(entry.feature_path, mmap_mode="r")
             if features.shape[1] != query.shape[0]:
-                raise ValueError(
-                    f"Sai số chiều feature ở {entry.video_id}: "
-                    f"ảnh={features.shape[1]}, text={query.shape[0]}"
-                )
+                raise ValueError(f"Sai số chiều feature ở {entry.video_id}")
             for start in range(0, features.shape[0], self.chunk_size):
-                end = min(start + self.chunk_size, features.shape[0])
-                scores = np.asarray(features[start:end], dtype=np.float32) @ query
+                scores = np.asarray(features[start:start + self.chunk_size], dtype=np.float32) @ query
                 count = min(top_k, len(scores))
-                local_ids = np.argpartition(scores, -count)[-count:]
-                for local_id in local_ids:
+                for local_id in np.argpartition(scores, -count)[-count:]:
                     row_index = start + int(local_id)
                     item = (float(scores[local_id]), entry.video_id, row_index)
                     if len(heap) < top_k:
                         heapq.heappush(heap, item)
                     elif item[0] > heap[0][0]:
                         heapq.heapreplace(heap, item)
-
-        ranked = sorted(heap, key=lambda item: item[0], reverse=True)
-        entry_by_id = {entry.video_id: entry for entry in self.entries}
+        entries = {entry.video_id: entry for entry in self.entries}
         return [
-            KisResult(
-                video_id=video_id,
-                frame_id=int(entry_by_id[video_id].frame_indices[row_index]),
-                score=score,
-                filepath=self._keyframe_path(video_id, row_index),
-            )
-            for score, video_id, row_index in ranked
+            FeatureHit(video_id, row, int(entries[video_id].frame_indices[row]), score,
+                       self.keyframe_path(video_id, row))
+            for score, video_id, row in sorted(heap, reverse=True)
         ]

@@ -3,7 +3,7 @@ import csv
 import sys
 from pathlib import Path
 
-from .kis import KisPipeline
+from .pipeline import KisPipeline
 
 
 def _write_results(path: Path, results, include_score: bool) -> None:
@@ -26,7 +26,7 @@ def main() -> None:
         sys.stdout.reconfigure(encoding="utf-8")
     parser = argparse.ArgumentParser(description="Truy xuất frame cho Textual KIS")
     parser.add_argument("query", help="Mô tả sự kiện cần tìm")
-    parser.add_argument("--features", type=Path, default=Path("dataset/extracted/features"))
+    parser.add_argument("--features", type=Path, default=Path("dataset/extracted/features-vit-b32"))
     parser.add_argument("--mappings", type=Path, default=Path("dataset/extracted/map-keyframes"))
     parser.add_argument("--keyframes", type=Path, default=Path("dataset/extracted/keyframes"))
     parser.add_argument("--model", default="ViT-B-32")
