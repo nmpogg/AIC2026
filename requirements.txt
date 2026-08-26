@@ -9,9 +9,8 @@ pillow
 opencv-python-headless
 tqdm
 
-# UI & Visualization
+# UI
 streamlit
-fiftyone
 
 # Utilities
 pydantic
