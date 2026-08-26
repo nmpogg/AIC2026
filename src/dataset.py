@@ -13,7 +13,15 @@ class KeyframeSample:
     metadata: Dict[str, Any] = field(default_factory=dict)
 
 @dataclass
-class SearchResult:
+class KisResult:
+    video_id: str
+    frame_id: int
+    score: float
+    filepath: Optional[str] = None
+    detected_objects: List[str] = field(default_factory=list)
+
+@dataclass
+class VqaResult:
     video_id: str
     frame_id: int
     score: float
