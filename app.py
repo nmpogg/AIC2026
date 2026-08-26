@@ -17,6 +17,18 @@ DEFAULT_KEYFRAMES = ROOT / "dataset/extracted/keyframes"
 
 st.set_page_config(page_title="AIC2026 retrieval", page_icon=":material/search:", layout="wide")
 st.title("AIC2026 retrieval pipeline")
+
+# Xóa phần kết quả đang hiển thị nhưng giữ nguyên model đã tải.
+with st.container(horizontal=True, horizontal_alignment="right"):
+    clear_screen = st.button(
+        "Clear Screen",
+        icon=":material/clear_all:",
+        disabled="results" not in st.session_state,
+    )
+if clear_screen:
+    st.session_state.pop("results", None)
+    st.session_state.pop("task", None)
+    st.rerun()
 st.caption("Nhập truy vấn và chạy trực tiếp KIS, VQA hoặc TRAKE — không cần tạo CSV trước.")
 
 
@@ -159,14 +171,36 @@ results = st.session_state.get("results")
 if results is not None:
     current_task = st.session_state["task"]
     st.subheader(f"Kết quả {current_task} ({len(results)})")
-    st.dataframe(results_dataframe(current_task, results), hide_index=True, width="stretch")
+    st.dataframe(
+        results_dataframe(current_task, results),
+        hide_index=True,
+        width="stretch",
+        height=260,
+    )
     if current_task != "TRAKE":
-        for result in results[: min(10, len(results))]:
-            if result.filepath and Path(result.filepath).exists():
-                with st.container(border=True):
-                    st.image(result.filepath, caption=f"{result.video_id} · frame {result.frame_id}", width="stretch")
-                    if current_task == "VQA" and result.answer:
-                        st.write(f"**Trả lời:** {result.answer}")
+        image_results = [
+            result for result in results
+            if result.filepath and Path(result.filepath).exists()
+        ][:20]
+        if image_results:
+            st.subheader("Keyframe previews")
+            for start in range(0, len(image_results), 4):
+                row = image_results[start:start + 4]
+                columns = st.columns(4, gap="small")
+                for column, result in zip(columns, row):
+                    with column:
+                        with st.container(border=True, gap="small"):
+                            st.image(result.filepath, width="stretch")
+                            st.caption(
+                                f"{result.video_id} · frame {result.frame_id}\n"
+                                f"score {result.score:.4f}"
+                            )
+                            if current_task == "VQA" and result.answer:
+                                st.write(result.answer)
+        elif results:
+            st.caption("Không tìm thấy file ảnh keyframe để hiển thị.")
+    else:
+        st.caption("TRAKE trả về chuỗi frame theo từng video; không hiển thị gallery ảnh.")
     st.download_button("Xuất submission CSV", submission_bytes(current_task, results),
                        file_name=f"{current_task.lower()}_submission.csv", mime="text/csv",
                        type="primary", icon=":material/download:")
