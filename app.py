@@ -15,6 +15,24 @@ DEFAULT_FEATURES = ROOT / "dataset/extracted/features-vit-b32"
 DEFAULT_MAPPINGS = ROOT / "dataset/extracted/map-keyframes"
 DEFAULT_KEYFRAMES = ROOT / "dataset/extracted/keyframes"
 
+MODEL_LABELS = {
+    "ViT-B-32": "ViT-B-32 · base · English-centric · ~2–4 GB VRAM",
+    "ViT-B-16": "ViT-B-16 · base · English-centric · ~3–5 GB VRAM",
+    "ViT-L-14": "ViT-L-14 · large · mạnh hơn · ~6–10 GB VRAM",
+    "ViT-B-16-SigLIP-i18n-256": "ViT-B-16-SigLIP-i18n-256 · multilingual · tốt cho tiếng Việt · ~3–5 GB VRAM",
+    "xlm-roberta-base-ViT-B-32": "xlm-roberta-base-ViT-B-32 · multilingual · tốt cho tiếng Việt · ~4–6 GB VRAM",
+    "xlm-roberta-large-ViT-H-14": "xlm-roberta-large-ViT-H-14 · multilingual mạnh nhất · ~12–16 GB VRAM",
+}
+
+MODEL_PRETRAINED_CHOICES = {
+    "ViT-B-32": ["openai", "laion2b_s34b_b79k"],
+    "ViT-B-16": ["openai", "laion2b_s34b_b88k"],
+    "ViT-L-14": ["openai", "laion2b_s32b_b82k"],
+    "ViT-B-16-SigLIP-i18n-256": ["webli"],
+    "xlm-roberta-base-ViT-B-32": ["laion5b_s13b_b90k"],
+    "xlm-roberta-large-ViT-H-14": ["frozen_laion5b_s13b_b90k"],
+}
+
 st.set_page_config(page_title="AIC2026 retrieval", page_icon=":material/search:", layout="wide")
 st.title("AIC2026 retrieval pipeline")
 
@@ -93,8 +111,14 @@ with st.sidebar:
     mappings = st.text_input("Thư mục mappings", str(DEFAULT_MAPPINGS))
     keyframes = st.text_input("Thư mục keyframes", str(DEFAULT_KEYFRAMES))
     top_k = st.number_input("Số kết quả", min_value=1, max_value=500, value=10, step=1)
-    model = st.selectbox("Model CLIP", ["ViT-B-32", "ViT-B-16", "ViT-L-14"])
-    pretrained = st.selectbox("Pretrained", ["openai", "laion2b_s34b_b79k"])
+    model = st.selectbox(
+        "Model CLIP",
+        list(MODEL_LABELS.keys()),
+        format_func=lambda value: MODEL_LABELS[value],
+    )
+    pretrained_choices = MODEL_PRETRAINED_CHOICES.get(model, ["openai"])
+    pretrained = st.selectbox("Pretrained", pretrained_choices)
+    st.caption("Gợi ý cho tiếng Việt: xlm-roberta-base-ViT-B-32 hoặc ViT-B-16-SigLIP-i18n-256; VRAM được ghi rõ trong tên model.")
     device_choice = st.selectbox("Thiết bị", ["Tự động", "CPU", "CUDA"])
     device = {"Tự động": "", "CPU": "cpu", "CUDA": "cuda"}[device_choice]
     answer_mode = "BLIP"
