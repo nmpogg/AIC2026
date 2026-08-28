@@ -2,7 +2,7 @@
 torch
 torchvision
 open-clip-torch
-transformers
+transformers>=4.45
 numpy
 pandas
 pillow

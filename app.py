@@ -33,6 +33,17 @@ MODEL_PRETRAINED_CHOICES = {
     "xlm-roberta-large-ViT-H-14": ["frozen_laion5b_s13b_b90k"],
 }
 
+VQA_MODEL_CHOICES = {
+    "BLIP": [
+        "Salesforce/blip-vqa-base",
+        "Salesforce/blip-vqa-capfilt-large",
+    ],
+    "Qwen2-VL": [
+        "Qwen/Qwen2-VL-2B-Instruct",
+        "Qwen/Qwen2-VL-7B-Instruct",
+    ],
+}
+
 st.set_page_config(page_title="AIC2026 retrieval", page_icon=":material/search:", layout="wide")
 st.title("AIC2026 retrieval pipeline")
 
@@ -65,10 +76,12 @@ def load_pipeline(task: str, features: str, mappings: str, keyframes: str, model
     if task == "TRAKE":
         from src.retrieval.trake.pipeline import TrakePipeline
         return TrakePipeline(*common)
-    from src.retrieval.vqa.pipeline import BlipVqaAnswerer, VqaPipeline
+    from src.retrieval.vqa.pipeline import BlipVqaAnswerer, Qwen2VLAnswerer, VqaPipeline
     pipeline = VqaPipeline(*common)
     if answer_mode == "BLIP":
         pipeline.answerer = BlipVqaAnswerer(vqa_model, device or None)
+    elif answer_mode == "Qwen2-VL":
+        pipeline.answerer = Qwen2VLAnswerer(vqa_model, device or None)
     return pipeline
 
 
@@ -124,12 +137,14 @@ with st.sidebar:
     answer_mode = "BLIP"
     vqa_model = "Salesforce/blip-vqa-base"
     if task == "VQA":
-        answer_mode = st.selectbox("Chế độ trả lời", ["BLIP", "Không trả lời"])
+        answer_mode = st.selectbox("Chế độ trả lời", ["BLIP", "Qwen2-VL", "Không trả lời"])
         vqa_model = st.selectbox(
             "Model VQA",
-            ["Salesforce/blip-vqa-base", "Salesforce/blip-vqa-capfilt-large"],
-            disabled=answer_mode != "BLIP",
+            VQA_MODEL_CHOICES.get(answer_mode, ["Salesforce/blip-vqa-base"]),
+            disabled=answer_mode == "Không trả lời",
         )
+        if answer_mode == "Qwen2-VL":
+            st.caption("Qwen2-VL 2B cần khoảng 5 GB VRAM; bản 7B thường cần từ 16 GB VRAM.")
 
     config = {
         "task": task, "features": features, "mappings": mappings, "keyframes": keyframes,

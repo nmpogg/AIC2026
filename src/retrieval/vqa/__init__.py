@@ -1,5 +1,5 @@
 """Package cho bài toán Visual Question Answering."""
 
-from .pipeline import BlipVqaAnswerer, VqaPipeline
+from .pipeline import BlipVqaAnswerer, Qwen2VLAnswerer, VqaPipeline
 
-__all__ = ["VqaPipeline", "BlipVqaAnswerer"]
+__all__ = ["VqaPipeline", "BlipVqaAnswerer", "Qwen2VLAnswerer"]

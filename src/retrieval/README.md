@@ -25,6 +25,20 @@ VQA la cau hoi mo. Query co the bao gom mo ta video va cau hoi; khong can danh s
 
 `--answer-mode none` chi truy xuat frame. `--answer-mode blip` sinh cau tra loi tu do tren tung frame ung vien.
 
+Dung Qwen2-VL de so sanh voi BLIP:
+
+```powershell
+.\.venv\Scripts\python.exe -m src.retrieval.vqa.cli `
+  "Xa trong anh nay ten la gi?" `
+  --answer-mode qwen2-vl --top-k 20 `
+  --vqa-model Qwen/Qwen2-VL-2B-Instruct `
+  --output submissions/vqa-qwen2-vl.csv
+```
+
+Neu bo `--vqa-model`, CLI tu chon `Salesforce/blip-vqa-base` cho BLIP hoac
+`Qwen/Qwen2-VL-2B-Instruct` cho Qwen2-VL. Ban Qwen2-VL 7B co the duoc chon bang
+`--vqa-model Qwen/Qwen2-VL-7B-Instruct` neu may co du VRAM.
+
 ## TRAKE
 
 ```powershell
