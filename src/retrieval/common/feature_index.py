@@ -75,7 +75,7 @@ class FeatureIndex:
         """Tạo đường dẫn keyframe nếu thư mục ảnh được cung cấp."""
         if self.keyframes_dir is None:
             return None
-        path = self.keyframes_dir / video_id / f"{row_index + 1:04d}.jpg"
+        path = self.keyframes_dir / video_id / f"{row_index + 1:03d}.jpg"
         return str(path) if path.exists() else None
 
     def get_entry(self, video_id: str) -> VideoFeatureEntry:
